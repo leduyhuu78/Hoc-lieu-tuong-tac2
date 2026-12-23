@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thám tử Hình học – Bài 19 Toán 6 (Kết nối tri thức)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Be Vietnam Pro -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Be Vietnam Pro"', 'sans-serif'],
+                    },
+                    colors: {
+                        rect: '#1E3A8A',      // Xanh dương đậm - Hình chữ nhật
+                        rhombus: '#0D9488',   // Xanh ngọc - Hình thoi
+                        para: '#EA580C',      // Cam ấm - Hình bình hành
+                        trap: '#7C3AED',      // Tím hiện đại - Hình thang cân
+                        bgOuter: '#F4F7FC',   // Nền chung
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F4F7FC;
+            font-family: 'Be Vietnam Pro', sans-serif;
+            overflow-x: hidden;
+        }
+        /* Hiệu ứng thẻ kéo thả & chạm chọn */
+        .clue-card {
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+            touch-action: manipulation;
+        }
+        .clue-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.14);
+        }
+        .clue-card.dragging {
+            opacity: 0.45;
+            transform: scale(0.96);
+        }
+        .clue-card.selected {
+            border-color: #1E3A8A;
+            background-color: #EFF6FF;
+            box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.22);
+            transform: translateY(-2px);
+        }
+        /* Vùng thả (Drop Zone) */
+        .drop-zone {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+        .drop-zone.drag-over {
+            transform: scale(1.015);
+            box-shadow: 0 0 0 4px rgba(30, 58, 138, 0.18);
+            filter: brightness(0.98);
+        }
+        .drop-zone.ready-to-drop {
+            cursor: pointer;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.12);
+        }
+        /* Hiệu ứng rung nhẹ khi sai */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: shake 0.28s ease-in-out;
+        }
+        /* Canvas pháo hoa phủ toàn màn hình không chặn click */
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 pb-12">
+
+    <!-- Canvas cho hiệu ứng pháo hoa chúc mừng -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Header ứng dụng -->
+    <header class="w-full bg-white border-b border-slate-200/80 shadow-sm sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <!-- Thương hiệu -->
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-rect to-blue-700 text-white flex items-center justify-center text-2xl shadow-md shrink-0">
+                    🕵️
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold text-rect leading-tight">THÁM TỬ HÌNH HỌC</h1>
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium">Toán 6 • Bài 19: Hình chữ nhật, Hình thoi, Hình bình hành, Hình thang cân</p>
+                </div>
+            </div>
+
+            <!-- Thanh chuyển đổi 2 chế độ chơi -->
+            <div class="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 w-full sm:w-auto">
+                <button id="tab-drag" onclick="switchMode('drag')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-rect text-white shadow-sm cursor-pointer">
+                    🗂️ Hồ sơ mật (Kéo-thả)
+                </button>
+                <button id="tab-quiz" onclick="switchMode('quiz')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-rect cursor-pointer">
+                    ⚡ Phá án tốc độ (8 câu)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
+
+        <!-- ===================================================== -->
+        <!-- CHẾ ĐỘ 1: KÉO-THẢ PHÂN LOẠI ĐẶC ĐIỂM (HỒ SƠ MẬT)       -->
+        <!-- ===================================================== -->
+        <section id="mode-drag" class="space-y-6">
+            <!-- Thanh hướng dẫn & thống kê -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                        <span>📌 Nhiệm vụ: Phân loại 8 thẻ đặc điểm vào đúng 4 hồ sơ hình học</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">
+                        <strong>Máy tính:</strong> Kéo-thả thẻ vào ô hình tương ứng. &nbsp;|&nbsp;
+                        <strong>Điện thoại / Máy tính bảng:</strong> Chạm chọn thẻ, sau đó chạm vào ô hình để đặt.
+                    </p>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0 w-full md:w-auto justify-end">
+                    <span id="drag-score-badge" class="hidden px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold text-sm">
+                        Điểm: 0 / 8
+                    </span>
+                    <button onclick="checkDragAnswers()" class="px-4 py-2.5 rounded-xl bg-rect hover:bg-blue-900 text-white font-bold text-sm shadow-md transition cursor-pointer">
+                        ✅ Kiểm tra kết quả
+                    </button>
+                    <button onclick="resetDragGame()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm border border-slate-300 transition cursor-pointer">
+                        🔄 Chơi lại
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 Ô đích (Zones) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Ô 1: Hình chữ nhật -->
+                <div class="drop-zone bg-white rounded-3xl border-2 border-rect/80 p-4 flex flex-col min-h-[260px] shadow-sm"
+                     data-shape="rect" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="handleZoneClick('rect')">
+                    <div class="flex items-center gap-3 pb-3 border-b border-blue-100 mb-3">
+                        <svg viewBox="0 0 80 56" class="w-16 h-11 shrink-0">
+                            <rect x="6" y="8" width="68" height="40" rx="2" fill="#1E3A8A" fill-opacity="0.12" stroke="#1E3A8A" stroke-width="3"/>
+                            <polyline points="6,18 16,18 16,8" fill="none" stroke="#1E3A8A" stroke-width="1.8"/>
+                        </svg>
+                        <div>
+                            <h3 class="font-extrabold text-rect text-base leading-tight">Hình chữ nhật</h3>
+                            <span class="text-xs text-slate-400 font-medium">Chạm / Thả thẻ vào đây</span>
+                        </div>
+                    </div>
+                    <div id="zone-rect" class="zone-list flex-1 space-y-2.5"></div>
+                </div>
+
+                <!-- Ô 2: Hình thoi -->
+                <div class="drop-zone bg-white rounded-3xl border-2 border-rhombus/80 p-4 flex flex-col min-h-[260px] shadow-sm"
+                     data-shape="rhombus" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="handleZoneClick('rhombus')">
+                    <div class="flex items-center gap-3 pb-3 border-b border-teal-100 mb-3">
+                        <svg viewBox="0 0 80 56" class="w-16 h-11 shrink-0">
+                            <polygon points="40,4 74,28 40,52 6,28" fill="#0D9488" fill-opacity="0.12" stroke="#0D9488" stroke-width="3" stroke-linejoin="round"/>
+                            <line x1="40" y1="4" x2="40" y2="52" stroke="#0D9488" stroke-width="1.2" stroke-dasharray="3,2"/>
+                            <line x1="6" y1="28" x2="74" y2="28" stroke="#0D9488" stroke-width="1.2" stroke-dasharray="3,2"/>
+                        </svg>
+                        <div>
+                            <h3 class="font-extrabold text-rhombus text-base leading-tight">Hình thoi</h3>
+                            <span class="text-xs text-slate-400 font-medium">Chạm / Thả thẻ vào đây</span>
+                        </div>
+                    </div>
+                    <div id="zone-rhombus" class="zone-list flex-1 space-y-2.5"></div>
+                </div>
+
+                <!-- Ô 3: Hình bình hành -->
+                <div class="drop-zone bg-white rounded-3xl border-2 border-para/80 p-4 flex flex-col min-h-[260px] shadow-sm"
+                     data-shape="para" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="handleZoneClick('para')">
+                    <div class="flex items-center gap-3 pb-3 border-b border-orange-100 mb-3">
+                        <svg viewBox="0 0 80 56" class="w-16 h-11 shrink-0">
+                            <polygon points="18,8 74,8 62,48 6,48" fill="#EA580C" fill-opacity="0.12" stroke="#EA580C" stroke-width="3" stroke-linejoin="round"/>
+                        </svg>
+                        <div>
+                            <h3 class="font-extrabold text-para text-base leading-tight">Hình bình hành</h3>
+                            <span class="text-xs text-slate-400 font-medium">Chạm / Thả thẻ vào đây</span>
+                        </div>
+                    </div>
+                    <div id="zone-para" class="zone-list flex-1 space-y-2.5"></div>
+                </div>
+
+                <!-- Ô 4: Hình thang cân -->
+                <div class="drop-zone bg-white rounded-3xl border-2 border-trap/80 p-4 flex flex-col min-h-[260px] shadow-sm"
+                     data-shape="trap" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)" onclick="handleZoneClick('trap')">
+                    <div class="flex items-center gap-3 pb-3 border-b border-violet-100 mb-3">
+                        <svg viewBox="0 0 80 56" class="w-16 h-11 shrink-0">
+                            <polygon points="22,8 58,8 74,48 6,48" fill="#7C3AED" fill-opacity="0.12" stroke="#7C3AED" stroke-width="3" stroke-linejoin="round"/>
+                        </svg>
+                        <div>
+                            <h3 class="font-extrabold text-trap text-base leading-tight">Hình thang cân</h3>
+                            <span class="text-xs text-slate-400 font-medium">Chạm / Thả thẻ vào đây</span>
+                        </div>
+                    </div>
+                    <div id="zone-trap" class="zone-list flex-1 space-y-2.5"></div>
+                </div>
+            </div>
+
+            <!-- Kho thẻ đặc điểm -->
+            <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm"
+                 ondragover="handleDragOver(event)" ondrop="handleDropToPool(event)" onclick="handlePoolClick(event)">
+                <div class="flex items-center justify-between mb-3.5">
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-700">
+                        🗂️ Kho thẻ manh mối (<span id="pool-count">8</span> thẻ chưa phân loại)
+                    </h3>
+                    <span id="selected-hint" class="hidden text-xs font-bold px-3 py-1 rounded-full bg-blue-100 text-rect animate-pulse">
+                        Đang chọn 1 thẻ — Hãy chạm vào ô hình muốn thả!
+                    </span>
+                </div>
+                <div id="clue-pool" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 min-h-[60px]">
+                    <!-- Các thẻ được render bằng JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================== -->
+        <!-- CHẾ ĐỘ 2: TRẮC NGHIỆM NHANH TÍNH ĐIỂM (PHÁ ÁN TỐC ĐỘ) -->
+        <!-- ===================================================== -->
+        <section id="mode-quiz" class="hidden max-w-3xl mx-auto">
+            <!-- Khung câu hỏi -->
+            <div id="quiz-card" class="bg-white rounded-3xl border border-slate-200 shadow-md overflow-hidden">
+                <!-- Thanh tiến trình & điểm -->
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <span id="quiz-progress-text" class="font-bold text-sm text-slate-600">Câu 1 / 8</span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold text-slate-500">Điểm hiện tại:</span>
+                        <span id="quiz-score-live" class="px-3 py-1 rounded-full bg-rect text-white font-extrabold text-sm">0</span>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100">
+                    <div id="quiz-progress-bar" class="h-full bg-rect transition-all duration-300" style="width: 12.5%;"></div>
+                </div>
+
+                <!-- Nội dung câu hỏi -->
+                <div class="p-6 sm:p-8">
+                    <span id="quiz-tag" class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-rect mb-4">
+                        Nhận dạng
+                    </span>
+                    <h3 id="quiz-question" class="text-lg sm:text-xl font-extrabold text-slate-800 leading-snug mb-6">
+                        Đang tải câu hỏi...
+                    </h3>
+
+                    <!-- Minh họa SVG tùy chọn cho câu hỏi -->
+                    <div id="quiz-svg-box" class="hidden mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 flex justify-center"></div>
+
+                    <!-- 4 lựa chọn -->
+                    <div id="quiz-options" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <!-- Render bằng JS -->
+                    </div>
+
+                    <!-- Phản hồi & Giải thích -->
+                    <div id="quiz-feedback" class="hidden mt-6 p-4 rounded-2xl border-2 text-sm sm:text-base font-medium leading-relaxed"></div>
+
+                    <!-- Nút Câu tiếp theo -->
+                    <div class="mt-6 flex justify-end">
+                        <button id="btn-quiz-next" onclick="nextQuizQuestion()" class="hidden px-6 py-3 rounded-xl bg-rect hover:bg-blue-900 text-white font-bold shadow-md transition cursor-pointer">
+                            Câu tiếp theo →
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Màn hình Tổng kết -->
+            <div id="quiz-result" class="hidden bg-white rounded-3xl border border-slate-200 shadow-lg p-8 sm:p-10 text-center">
+                <div id="result-emoji" class="text-6xl mb-4">🏆</div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-rect mb-2">HOÀN THÀNH PHÁ ÁN!</h2>
+                <p id="result-title" class="inline-block px-4 py-1.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-sm sm:text-base mb-5">
+                    Siêu Thám tử Hình học
+                </p>
+                <div class="text-5xl font-extrabold text-slate-800 mb-2">
+                    <span id="final-score">8</span><span class="text-slate-400 text-3xl"> / 8</span>
+                </div>
+                <p id="result-message" class="text-slate-600 text-sm sm:text-base max-w-md mx-auto mb-8">
+                    Xuất sắc! Em đã nắm vững toàn bộ đặc điểm của 4 hình phẳng trong Bài 19.
+                </p>
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <button onclick="resetQuiz()" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-rect hover:bg-blue-900 text-white font-bold shadow-md transition cursor-pointer">
+                        🔄 Làm lại bộ câu hỏi
+                    </button>
+                    <button onclick="switchMode('drag')" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold border border-slate-300 transition cursor-pointer">
+                        🗂️ Chơi Hồ sơ mật
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Hộp thông báo nhỏ (thay thế alert) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-5 py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold shadow-xl opacity-0 pointer-events-none transition-all duration-300 z-50">
+        Thông báo
+    </div>
+
+    <script>
+        /* =========================================================
+           TIỆN ÍCH CHUNG: CHUYỂN CHẾ ĐỘ & THÔNG BÁO TOAST
+        ========================================================= */
+        function switchMode(mode) {
+            const dragSec = document.getElementById('mode-drag');
+            const quizSec = document.getElementById('mode-quiz');
+            const tabDrag = document.getElementById('tab-drag');
+            const tabQuiz = document.getElementById('tab-quiz');
+
+            if (mode === 'drag') {
+                dragSec.classList.remove('hidden');
+                quizSec.classList.add('hidden');
+                tabDrag.className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-rect text-white shadow-sm cursor-pointer';
+                tabQuiz.className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-rect cursor-pointer';
+            } else {
+                dragSec.classList.add('hidden');
+                quizSec.classList.remove('hidden');
+                tabQuiz.className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition bg-rect text-white shadow-sm cursor-pointer';
+                tabDrag.className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-rect cursor-pointer';
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        /* =========================================================
+           CHẾ ĐỘ 1: KÉO-THẢ PHÂN LOẠI ĐẶC ĐIỂM (HỒ SƠ MẬT)
+        ========================================================= */
+        const clueData = [
+            { id: 'c1', text: 'Bốn góc bằng nhau và bằng 90°', shape: 'rect' },
+            { id: 'c2', text: 'Hai đường chéo bằng nhau và các cạnh đối bằng nhau', shape: 'rect' },
+            { id: 'c3', text: 'Bốn cạnh bằng nhau', shape: 'rhombus' },
+            { id: 'c4', text: 'Hai đường chéo vuông góc với nhau', shape: 'rhombus' },
+            { id: 'c5', text: 'Các cạnh đối bằng nhau và song song (không có 4 góc vuông)', shape: 'para' },
+            { id: 'c6', text: 'Hai đường chéo cắt nhau tại trung điểm của mỗi đường', shape: 'para' },
+            { id: 'c7', text: 'Hai cạnh đáy song song và hai cạnh bên bằng nhau', shape: 'trap' },
+            { id: 'c8', text: 'Hai góc kề một đáy bằng nhau', shape: 'trap' }
+        ];
+
+        let draggedCardId = null;
+        let selectedCardId = null;
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function createClueElement(clue) {
+            const el = document.createElement('div');
+            el.id = clue.id;
+            el.dataset.shape = clue.shape;
+            el.draggable = true;
+            el.className = 'clue-card bg-slate-50 border-2 border-slate-200 rounded-xl p-3 text-xs sm:text-sm font-semibold text-slate-700 cursor-grab active:cursor-grabbing select-none flex items-start justify-between gap-2';
+            el.innerHTML = `<span class="leading-snug">${clue.text}</span><span class="status-icon shrink-0 text-sm"></span>`;
+
+            // Sự kiện kéo-thả máy tính
+            el.addEventListener('dragstart', (e) => {
+                draggedCardId = clue.id;
+                el.classList.add('dragging');
+                e.dataTransfer.setData('text/plain', clue.id);
+            });
+            el.addEventListener('dragend', () => {
+                el.classList.remove('dragging');
+                draggedCardId = null;
+            });
+
+            // Sự kiện chạm/click chọn thẻ (hỗ trợ điện thoại)
+            el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleSelectCard(clue.id);
+            });
+
+            return el;
+        }
+
+        function toggleSelectCard(id) {
+            const hint = document.getElementById('selected-hint');
+            const zones = document.querySelectorAll('.drop-zone');
+
+            // Bỏ chọn nếu nhấn lại chính thẻ đó
+            if (selectedCardId === id) {
+                document.getElementById(id).classList.remove('selected');
+                selectedCardId = null;
+                hint.classList.add('hidden');
+                zones.forEach(z => z.classList.remove('ready-to-drop'));
+                return;
+            }
+
+            // Bỏ chọn thẻ cũ
+            if (selectedCardId) {
+                const old = document.getElementById(selectedCardId);
+                if (old) old.classList.remove('selected');
+            }
+
+            selectedCardId = id;
+            document.getElementById(id).classList.add('selected');
+            hint.classList.remove('hidden');
+            zones.forEach(z => z.classList.add('ready-to-drop'));
+        }
+
+        function clearSelection() {
+            if (selectedCardId) {
+                const old = document.getElementById(selectedCardId);
+                if (old) old.classList.remove('selected');
+            }
+            selectedCardId = null;
+            document.getElementById('selected-hint').classList.add('hidden');
+            document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('ready-to-drop'));
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over');
+        }
+
+        function moveCardToZone(cardId, shape) {
+            const card = document.getElementById(cardId);
+            const zoneList = document.getElementById(`zone-${shape}`);
+            if (!card || !zoneList) return;
+            // Reset màu kiểm tra khi di chuyển lại
+            card.classList.remove('border-emerald-500', 'bg-emerald-50', 'border-rose-500', 'bg-rose-50', 'animate-shake');
+            card.querySelector('.status-icon').textContent = '';
+            zoneList.appendChild(card);
+            updatePoolCount();
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            const shape = e.currentTarget.dataset.shape;
+            const cardId = e.dataTransfer.getData('text/plain') || draggedCardId;
+            if (cardId && shape) {
+                moveCardToZone(cardId, shape);
+                clearSelection();
+            }
+        }
+
+        function handleZoneClick(shape) {
+            if (selectedCardId) {
+                moveCardToZone(selectedCardId, shape);
+                clearSelection();
+            }
+        }
+
+        function handleDropToPool(e) {
+            e.preventDefault();
+            const cardId = e.dataTransfer.getData('text/plain') || draggedCardId;
+            const pool = document.getElementById('clue-pool');
+            const card = document.getElementById(cardId);
+            if (card) {
+                card.classList.remove('border-emerald-500', 'bg-emerald-50', 'border-rose-500', 'bg-rose-50');
+                card.querySelector('.status-icon').textContent = '';
+                pool.appendChild(card);
+                updatePoolCount();
+                clearSelection();
+            }
+        }
+
+        function handlePoolClick(e) {
+            if (selectedCardId && e.target.id === 'clue-pool') {
+                const pool = document.getElementById('clue-pool');
+                const card = document.getElementById(selectedCardId);
+                if (card) {
+                    card.classList.remove('border-emerald-500', 'bg-emerald-50', 'border-rose-500', 'bg-rose-50');
+                    card.querySelector('.status-icon').textContent = '';
+                    pool.appendChild(card);
+                    updatePoolCount();
+                    clearSelection();
+                }
+            }
+        }
+
+        function updatePoolCount() {
+            const count = document.getElementById('clue-pool').children.length;
+            document.getElementById('pool-count').textContent = count;
+        }
+
+        function checkDragAnswers() {
+            const poolCount = document.getElementById('clue-pool').children.length;
+            if (poolCount > 0) {
+                showToast(`Vẫn còn ${poolCount} thẻ chưa được phân loại! Hãy xếp hết nhé.`);
+                return;
+            }
+
+            let correct = 0;
+            const shapes = ['rect', 'rhombus', 'para', 'trap'];
+            shapes.forEach(shape => {
+                const zoneList = document.getElementById(`zone-${shape}`);
+                Array.from(zoneList.children).forEach(card => {
+                    const icon = card.querySelector('.status-icon');
+                    card.classList.remove('border-slate-200', 'bg-slate-50', 'border-emerald-500', 'bg-emerald-50', 'border-rose-500', 'bg-rose-50', 'animate-shake');
+                    if (card.dataset.shape === shape) {
+                        correct++;
+                        card.classList.add('border-emerald-500', 'bg-emerald-50');
+                        icon.textContent = '✅';
+                    } else {
+                        card.classList.add('border-rose-500', 'bg-rose-50', 'animate-shake');
+                        icon.textContent = '❌';
+                    }
+                });
+            });
+
+            const badge = document.getElementById('drag-score-badge');
+            badge.classList.remove('hidden');
+            badge.textContent = `Điểm: ${correct} / ${clueData.length}`;
+
+            if (correct === clueData.length) {
+                badge.className = 'px-3.5 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-sm';
+                showToast('Xuất sắc! Em đã phân loại chính xác 100% 🎉');
+                fireConfetti(140);
+            } else {
+                badge.className = 'px-3.5 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 font-extrabold text-sm';
+                showToast(`Đúng ${correct}/${clueData.length} thẻ. Em hãy sửa lại các thẻ dấu ❌ nhé!`);
+            }
+        }
+
+        function resetDragGame() {
+            clearSelection();
+            document.getElementById('drag-score-badge').classList.add('hidden');
+            ['rect', 'rhombus', 'para', 'trap'].forEach(shape => {
+                document.getElementById(`zone-${shape}`).innerHTML = '';
+            });
+            const pool = document.getElementById('clue-pool');
+            pool.innerHTML = '';
+            shuffleArray(clueData).forEach(clue => {
+                pool.appendChild(createClueElement(clue));
+            });
+            updatePoolCount();
+        }
+
+        /* =========================================================
+           CHẾ ĐỘ 2: TRẮC NGHIỆM NHANH (PHÁ ÁN TỐC ĐỘ)
+        ========================================================= */
+        const quizQuestions = [
+            {
+                tag: 'Tính chất đường chéo',
+                question: 'Trong các hình sau, hình nào có hai đường chéo VUÔNG GÓC với nhau?',
+                options: ['Hình chữ nhật', 'Hình thoi', 'Hình bình hành', 'Hình thang cân'],
+                correct: 1,
+                explain: 'Hình thoi có hai đường chéo vuông góc với nhau (và cắt nhau tại trung điểm mỗi đường).'
+            },
+            {
+                tag: 'Hình học thực tế',
+                question: 'Bề mặt của một quyển sách giáo khoa Toán 6 thường có dạng hình gì?',
+                options: ['Hình thoi', 'Hình thang cân', 'Hình chữ nhật', 'Hình bình hành'],
+                correct: 2,
+                explain: 'Bìa sách giáo khoa có 4 góc vuông và các cạnh đối bằng nhau nên là hình chữ nhật.'
+            },
+            {
+                tag: 'Nhận xét SGK',
+                question: 'Khẳng định nào sau đây là ĐÚNG về hình bình hành?',
+                options: [
+                    'Bốn góc bằng nhau và bằng 90°',
+                    'Bốn cạnh bằng nhau',
+                    'Hai đường chéo cắt nhau tại trung điểm của mỗi đường',
+                    'Hai cạnh bên không bằng nhau'
+                ],
+                correct: 2,
+                explain: 'Trong hình bình hành, các cạnh đối bằng nhau và song song, hai đường chéo cắt nhau tại trung điểm mỗi đường.'
+            },
+            {
+                tag: 'Yếu tố cơ bản',
+                question: 'Hình thang cân ABCD (AB // CD) luôn có tính chất nào dưới đây?',
+                options: [
+                    'Hai cạnh bên bằng nhau (AD = BC)',
+                    'Bốn cạnh bằng nhau',
+                    'Hai đường chéo vuông góc với nhau',
+                    'Bốn góc đều bằng 90°'
+                ],
+                correct: 0,
+                explain: 'Hình thang cân có hai cạnh đáy song song, hai cạnh bên bằng nhau và hai đường chéo bằng nhau.'
+            },
+            {
+                tag: 'Thực hành vẽ',
+                question: 'Để vẽ hình thoi cạnh 3 cm khi biết hai đỉnh kề nhau A và B (AB = 3 cm), dụng cụ nào giúp xác định chính xác đỉnh D nhanh nhất?',
+                options: ['Ê ke đo góc 60°', 'Compa mở khẩu độ 3 cm', 'Thước đo góc', 'Thước kẻ dây'],
+                correct: 1,
+                explain: 'Trong Thực hành 2 (SGK), ta dùng compa vẽ các cung tròn bán kính 3 cm để tìm đỉnh thứ tư.'
+            },
+            {
+                tag: 'Bài 4.12 (Lục giác đều)',
+                question: 'Trong hình lục giác đều ABCDEF, tứ giác ACDF là hình gì?',
+                svg: `<svg viewBox="0 0 220 180" class="w-44 h-36">
+                        <polygon points="110,15 180,52 180,128 110,165 40,128 40,52" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+                        <polygon points="110,15 180,128 110,165 40,52" fill="#1E3A8A" fill-opacity="0.16" stroke="#1E3A8A" stroke-width="3"/>
+                        <text x="110" y="12" text-anchor="middle" font-size="13" font-weight="800" fill="#1E3A8A">A</text>
+                        <text x="192" y="55" font-size="13" font-weight="700" fill="#475569">B</text>
+                        <text x="192" y="132" font-size="13" font-weight="800" fill="#1E3A8A">C</text>
+                        <text x="110" y="179" text-anchor="middle" font-size="13" font-weight="800" fill="#1E3A8A">D</text>
+                        <text x="24" y="132" font-size="13" font-weight="700" fill="#475569">E</text>
+                        <text x="24" y="55" font-size="13" font-weight="800" fill="#1E3A8A">F</text>
+                      </svg>`,
+                options: ['Hình thoi', 'Hình chữ nhật', 'Hình bình hành không có góc vuông', 'Hình thang cân'],
+                correct: 1,
+                explain: 'Trong lục giác đều ABCDEF, tứ giác ACDF có 4 góc vuông và các cạnh đối bằng nhau nên là hình chữ nhật.'
+            },
+            {
+                tag: 'So sánh 4 hình',
+                question: 'Điểm giống nhau giữa HÌNH CHỮ NHẬT và HÌNH THANG CÂN là gì?',
+                options: [
+                    'Đều có 4 cạnh bằng nhau',
+                    'Đều có hai đường chéo vuông góc',
+                    'Đều có hai đường chéo bằng nhau',
+                    'Đều có 4 góc vuông'
+                ],
+                correct: 2,
+                explain: 'Cả hình chữ nhật và hình thang cân đều có hai đường chéo bằng nhau (AC = BD).'
+            },
+            {
+                tag: 'Thực hành gấp cắt',
+                question: 'Khi gấp đôi tờ giấy hình chữ nhật theo chiều ngang rồi cắt một đường chéo xiên qua hai cạnh song song, mở ra ta được hình gì?',
+                options: ['Hình thoi', 'Hình bình hành', 'Hình thang cân', 'Hình vuông'],
+                correct: 2,
+                explain: 'Đó chính là cách thực hành gấp, cắt tạo hình thang cân từ tờ giấy hình chữ nhật (Thực hành 4, SGK trang 88).'
+            }
+        ];
+
+        let quizIndex = 0;
+        let quizScore = 0;
+        let quizAnswered = false;
+
+        function renderQuizQuestion() {
+            quizAnswered = false;
+            const q = quizQuestions[quizIndex];
+            document.getElementById('quiz-progress-text').textContent = `Câu ${quizIndex + 1} / ${quizQuestions.length}`;
+            document.getElementById('quiz-progress-bar').style.width = `${((quizIndex + 1) / quizQuestions.length) * 100}%`;
+            document.getElementById('quiz-tag').textContent = q.tag;
+            document.getElementById('quiz-question').textContent = q.question;
+
+            const svgBox = document.getElementById('quiz-svg-box');
+            if (q.svg) {
+                svgBox.innerHTML = q.svg;
+                svgBox.classList.remove('hidden');
+            } else {
+                svgBox.innerHTML = '';
+                svgBox.classList.add('hidden');
+            }
+
+            const optionsBox = document.getElementById('quiz-options');
+            optionsBox.innerHTML = '';
+            const letters = ['A', 'B', 'C', 'D'];
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'quiz-opt w-full text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-rect hover:bg-blue-50/50 transition flex items-start gap-3 font-semibold text-slate-700 text-sm sm:text-base cursor-pointer';
+                btn.innerHTML = `<span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-extrabold text-sm flex items-center justify-center shrink-0">${letters[idx]}</span><span>${opt}</span>`;
+                btn.onclick = () => selectQuizOption(idx, btn);
+                optionsBox.appendChild(btn);
+            });
+
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('btn-quiz-next').classList.add('hidden');
+        }
+
+        function selectQuizOption(selectedIdx, btnEl) {
+            if (quizAnswered) return;
+            quizAnswered = true;
+            const q = quizQuestions[quizIndex];
+            const allBtns = document.querySelectorAll('.quiz-opt');
+            const feedback = document.getElementById('quiz-feedback');
+
+            allBtns.forEach((b, i) => {
+                b.disabled = true;
+                b.classList.remove('hover:border-rect', 'hover:bg-blue-50/50', 'cursor-pointer');
+                if (i === q.correct) {
+                    b.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-900');
+                    b.querySelector('span').className = 'w-7 h-7 rounded-lg bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center shrink-0';
+                }
+            });
+
+            if (selectedIdx === q.correct) {
+                quizScore++;
+                document.getElementById('quiz-score-live').textContent = quizScore;
+                feedback.className = 'mt-6 p-4 rounded-2xl border-2 border-emerald-400 bg-emerald-50 text-emerald-900 text-sm sm:text-base font-medium leading-relaxed';
+                feedback.innerHTML = `✅ <strong>Chính xác!</strong> ${q.explain}`;
+            } else {
+                btnEl.classList.add('border-rose-500', 'bg-rose-50', 'text-rose-900', 'animate-shake');
+                btnEl.querySelector('span').className = 'w-7 h-7 rounded-lg bg-rose-500 text-white font-extrabold text-sm flex items-center justify-center shrink-0';
+                feedback.className = 'mt-6 p-4 rounded-2xl border-2 border-rose-400 bg-rose-50 text-rose-900 text-sm sm:text-base font-medium leading-relaxed';
+                feedback.innerHTML = `❌ <strong>Chưa đúng rồi!</strong> ${q.explain}`;
+            }
+
+            const nextBtn = document.getElementById('btn-quiz-next');
+            nextBtn.classList.remove('hidden');
+            nextBtn.textContent = (quizIndex === quizQuestions.length - 1) ? 'Xem kết quả 🎉' : 'Câu tiếp theo →';
+        }
+
+        function nextQuizQuestion() {
+            if (quizIndex < quizQuestions.length - 1) {
+                quizIndex++;
+                renderQuizQuestion();
+            } else {
+                showQuizResult();
+            }
+        }
+
+        function showQuizResult() {
+            document.getElementById('quiz-card').classList.add('hidden');
+            document.getElementById('quiz-result').classList.remove('hidden');
+            document.getElementById('final-score').textContent = quizScore;
+
+            const titleEl = document.getElementById('result-title');
+            const emojiEl = document.getElementById('result-emoji');
+            const msgEl = document.getElementById('result-message');
+
+            if (quizScore >= 7) {
+                emojiEl.textContent = '🏆';
+                titleEl.textContent = 'Siêu Thám tử Hình học';
+                titleEl.className = 'inline-block px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-sm sm:text-base mb-5';
+                msgEl.textContent = 'Quá đỉnh! Em đã nắm cực kỳ chắc chắn các đặc điểm và cách nhận dạng của cả 4 hình phẳng trong Bài 19.';
+                fireConfetti(220);
+            } else if (quizScore >= 5) {
+                emojiEl.textContent = '🎖️';
+                titleEl.textContent = 'Thám tử Tài ba';
+                titleEl.className = 'inline-block px-4 py-1.5 rounded-full bg-blue-100 text-rect font-extrabold text-sm sm:text-base mb-5';
+                msgEl.textContent = 'Làm tốt lắm! Em hãy ôn lại một vài tính chất đường chéo để đạt điểm tuyệt đối nhé.';
+                fireConfetti(100);
+            } else {
+                emojiEl.textContent = '🔎';
+                titleEl.textContent = 'Thám tử Tập sự';
+                titleEl.className = 'inline-block px-4 py-1.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-sm sm:text-base mb-5';
+                msgEl.textContent = 'Đừng nản nhé! Hãy thử chơi lại chế độ Hồ sơ mật để ghi nhớ đặc điểm 4 hình dễ hơn.';
+            }
+        }
+
+        function resetQuiz() {
+            quizIndex = 0;
+            quizScore = 0;
+            document.getElementById('quiz-score-live').textContent = '0';
+            document.getElementById('quiz-result').classList.add('hidden');
+            document.getElementById('quiz-card').classList.remove('hidden');
+            renderQuizQuestion();
+        }
+
+        /* =========================================================
+           HIỆU ỨNG PHÁO HOA CONFETTI BẰNG CANVAS
+        ========================================================= */
+        const canvas = document.getElementById('confetti-canvas');
+        const ctx = canvas.getContext('2d');
+        let confettiPieces = [];
+        let confettiAnimId = null;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function fireConfetti(count = 150) {
+            const colors = ['#1E3A8A', '#0D9488', '#EA580C', '#7C3AED', '#F59E0B', '#EC4899', '#10B981'];
+            for (let i = 0; i < count; i++) {
+                confettiPieces.push({
+                    x: canvas.width * 0.5 + (Math.random() - 0.5) * 260,
+                    y: canvas.height * 0.35 + (Math.random() - 0.5) * 80,
+                    w: Math.random() * 10 + 6,
+                    h: Math.random() * 6 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: Math.random() * -14 - 4,
+                    gravity: 0.32,
+                    rotation: Math.random() * 360,
+                    rotSpeed: (Math.random() - 0.5) * 12,
+                    opacity: 1
+                });
+            }
+            if (!confettiAnimId) {
+                animateConfetti();
+            }
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            confettiPieces = confettiPieces.filter(p => p.opacity > 0.02 && p.y < canvas.height + 30);
+
+            confettiPieces.forEach(p => {
+                p.vy += p.gravity;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.rotation += p.rotSpeed;
+                p.opacity -= 0.008;
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate((p.rotation * Math.PI) / 180);
+                ctx.globalAlpha = Math.max(0, p.opacity);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                ctx.restore();
+            });
+
+            if (confettiPieces.length > 0) {
+                confettiAnimId = requestAnimationFrame(animateConfetti);
+            } else {
+                confettiAnimId = null;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+
+        // Khởi tạo dữ liệu ban đầu khi tải trang
+        resetDragGame();
+        renderQuizQuestion();
+    </script>
+</body>
+</html>
